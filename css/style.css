@@ -20,6 +20,8 @@ button.go,button[aria-pressed=true]{background:var(--hot);border-color:var(--hot
 header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:14px}
 header h1{font-size:21px;font-weight:900;margin-right:auto}
 header h1 span{background:var(--hot);color:var(--hotink);padding:0 8px;border-radius:4px}
+footer{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);color:var(--mut);font-size:13px;text-align:right}
+footer strong{color:var(--ink);font-weight:800}
 .sub{color:var(--mut);margin-top:8px;max-width:62ch}
 .mut{color:var(--mut)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
