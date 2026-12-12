@@ -112,7 +112,16 @@ function releases(){
 
 /* ---------- labs ---------- */
 function labs(){
-  $('view').innerHTML=`<h2>Break things on purpose</h2><p class="sub">Three machines you control. These are simulations of how Java behaves.</p>
+  $('view').innerHTML=`<h2>Break things on purpose</h2><p class="sub">Explore Java with interactive simulations. The examples describe Java behavior; they do not execute Java in your browser.</p>
+  <div class="panel lab-modern"><div class="row"><span class="badge">Java 8+</span><h3>Stream pipeline</h3></div><p class="mut">Choose a filter and a transformation, then run the terminal operation to see the result.</p>
+  <div class="row lab-controls"><label>Filter <select id="stream-filter"><option value="even">Even numbers</option><option value="odd">Odd numbers</option></select></label><label>Map <select id="stream-map"><option value="double">Double</option><option value="square">Square</option></select></label><button class="go" id="stream-run">Collect results</button></div>
+  <pre id="stream-code"></pre><p id="stream-result" class="lab-result" aria-live="polite"></p></div>
+  <div class="panel lab-modern"><div class="row"><span class="badge">Java 21+</span><h3>Virtual thread scheduler</h3></div><p class="mut">Compare two tasks in a simplified single-worker model. A virtual thread can release its carrier while waiting; a platform thread keeps its worker occupied.</p>
+  <div class="row lab-controls"><label>Thread type <select id="thread-kind"><option value="virtual">Virtual threads</option><option value="platform">Platform thread pool</option></select></label><button class="go" id="thread-next">Next step</button><button id="thread-reset">Reset</button></div>
+  <pre id="thread-code"></pre><div id="thread-stage" class="lab-stage" aria-live="polite"></div><p class="mut">This is one possible schedule, not a timing guarantee. Real carrier scheduling and blocking behavior vary.</p></div>
+  <div class="panel lab-modern"><div class="row"><span class="badge">Java 21+</span><h3>Record patterns and switch</h3></div><p class="mut">Choose a value to see how a record pattern extracts its coordinates and a guard selects a case.</p>
+  <div class="row lab-controls"><label>Input <select id="pattern-input"><option value="diagonal">Point(2, 2)</option><option value="other">Point(3, 1)</option><option value="null">null</option></select></label></div>
+  <pre id="pattern-code"></pre><p id="pattern-result" class="lab-result" aria-live="polite"></p></div>
   <div class="panel" style="margin-top:18px"><h3>HashMap sorter</h3><p class="mut">Type a key and watch which bucket it lands in. Try <code>Aa</code> then <code>BB</code>. The hash is computed the way Java's String does it.</p>
   <div class="row" style="margin-top:10px"><input type="text" id="key" aria-label="Key" maxlength="12" value="Aa"><button class="go" id="putk">put(key)</button><button id="many">Add 4 random keys</button><button id="hclear">Clear</button></div><p id="hmsg" style="margin-top:10px" aria-live="polite"></p><div class="buckets" id="bks"></div></div>
   <div class="panel" style="margin-top:16px"><h3>You are the thread scheduler</h3><p class="mut">Two threads each run <code>count++</code> once. Choose who moves. Can you make an update disappear?</p>
@@ -147,6 +156,47 @@ function labs(){
   $('gcrun').onclick=()=>{live=new Set(['root']);let q=['root'];while(q.length){const n=q.pop();E.forEach(([a,b])=>{if(a==n&&!live.has(b)&&!dead.has(b)){live.add(b);q.push(b)}})}
     const gone=Object.keys(N).filter(k=>!live.has(k)&&!dead.has(k));gone.forEach(k=>dead.add(k));E=E.filter(([a,b])=>!dead.has(a)&&!dead.has(b));$('gmsg').textContent=gone.length?`Collected ${gone.join(', ')}. No path from the stack reached ${gone.length>1?'them':'it'}.`:'Nothing to collect. Cut a reference first.';gd()};
   $('gcreset').onclick=gr;gr();
+  /* streams */
+  const streamDraw=()=>{
+    const even=$('stream-filter').value=='even',square=$('stream-map').value=='square';
+    $('stream-code').textContent=`List<Integer> result = Arrays.asList(1, 2, 3, 4, 5, 6).stream()\n    .filter(n -> n % 2 == ${even?0:1})\n    .map(n -> ${square?'n * n':'n * 2'})\n    .collect(Collectors.toList());`;
+    $('stream-result').textContent='Pipeline ready. Nothing is evaluated until the terminal operation runs.';
+  };
+  $('stream-filter').onchange=streamDraw;$('stream-map').onchange=streamDraw;
+  $('stream-run').onclick=()=>{
+    const even=$('stream-filter').value=='even',square=$('stream-map').value=='square';
+    const result=[1,2,3,4,5,6].filter(n=>n%2==(even?0:1)).map(n=>square?n*n:n*2);
+    $('stream-result').textContent=`Collected: [${result.join(', ')}]`;
+  };streamDraw();
+  /* virtual threads */
+  let threadStep=0;
+  const threadDraw=()=>{
+    const virtual=$('thread-kind').value=='virtual';
+    $('thread-code').textContent=`try (var executor = Executors.${virtual?'newVirtualThreadPerTaskExecutor()':'newFixedThreadPool(1)'}) {\n    executor.submit(() -> {\n        Thread.sleep(1000); // blocking work\n        return "A done";\n    });\n    executor.submit(() -> System.out.println("B runs"));\n}`;
+    const steps=virtual?[
+      'Ready: A and B are submitted; the carrier is available.',
+      'A starts and waits on sleep. Its carrier can run another virtual thread.',
+      'B runs on the available carrier while A is waiting.',
+      'A resumes when its wait ends; both tasks can finish.'
+    ]:[
+      'Ready: A and B are submitted to a pool with one platform thread.',
+      'A starts and waits on sleep. The pool worker remains occupied.',
+      'A resumes and finishes; B is still queued.',
+      'The worker is free, so B runs and finishes.'
+    ];
+    $('thread-stage').textContent=`Step ${threadStep+1} of ${steps.length}: ${steps[threadStep]}`;
+    $('thread-next').disabled=threadStep==steps.length-1;
+  };
+  $('thread-kind').onchange=()=>{threadStep=0;threadDraw()};
+  $('thread-next').onclick=()=>{threadStep++;threadDraw()};
+  $('thread-reset').onclick=()=>{threadStep=0;threadDraw()};threadDraw();
+  /* record patterns */
+  $('pattern-code').textContent=`record Point(int x, int y) {}\n\nString describe(Point p) {\n    return switch (p) {\n        case null -> "no point";\n        case Point(int x, int y) when x == y -> "on diagonal: " + x;\n        case Point(int x, int y) -> "off diagonal: " + x + ", " + y;\n    };\n}`;
+  const patternDraw=()=>{
+    const results={diagonal:'on diagonal: 2',other:'off diagonal: 3, 1',null:'no point'};
+    $('pattern-result').textContent=`Result: ${results[$('pattern-input').value]}`;
+  };
+  $('pattern-input').onchange=patternDraw;patternDraw();
 }
 
 /* ---------- router ---------- */

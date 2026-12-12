@@ -1,7 +1,9 @@
 # Java Metro
 
-An interactive Core Java course: 43 animated lessons on a metro map, three labs
-(HashMap, thread race, garbage collector) and a release time machine (Java 8 to 27).
+An interactive Core Java course: 43 animated lessons on a metro map, six labs
+(streams, virtual threads, record patterns, HashMap, thread race and garbage
+collector) and a release time machine (Java 8 to 27). The labs are simulations;
+they do not execute Java in the browser.
 
 ## Run it
 Open `index.html` in a browser. There is nothing to install.
