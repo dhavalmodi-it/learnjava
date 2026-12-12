@@ -1,0 +1,131 @@
+=chapter JVM internals
+=lesson memory | Stack, heap and metaspace | Where your program's data lives.
+st stack | one per thread @0,1
+f frame | locals, references @0,0
+heap heap | all objects, shared @2,1
+meta metaspace | class metadata @1,2
+obj new User() | object @2,0
+# Stack
+Each thread has its own stack of method frames.
+on: st f
+link: st>f push
+# Heap
+Objects and arrays are allocated here and shared between threads.
+on: heap obj
+link: heap>obj holds
+# References connect them
+A local variable on the stack points to an object on the heap.
+on: f obj
+link: f>obj user
+# Metaspace
+Class structure and method bytecode live outside the heap.
+on: meta
+# Errors
+Endless recursion gives `StackOverflowError`. Keeping too many objects reachable gives `OutOfMemoryError`.
+on: st heap
+note: st=frames pop on return
+```java
+public class Main {
+    static int depth = 0;
+    static void dive() { depth++; dive(); }
+    public static void main(String[] args) {
+        try { dive(); }
+        catch (StackOverflowError e) { System.out.println("stack overflow"); }
+        System.out.println(depth > 1000);
+        System.out.println(Runtime.getRuntime().maxMemory() > 0);
+    }
+}
+```
+? Where are objects allocated, conceptually?
+* The heap
+- The stack
+- Metaspace
+= The JIT may optimise some allocations away, but the model is the heap.
+
+=lesson gc | Garbage collection | Memory is reclaimed once nothing can reach it.
+root GC roots | stacks, statics @0,0
+a object A | reachable @1,0
+b object B | reachable @2,0
+c object C | unreachable @1,1
+young young generation | new objects @0,2
+old old generation | survivors @2,2
+# Start at the roots
+The collector begins from live references.
+on: root
+# Mark what is reachable
+Follow every reference from there.
+on: root a b
+link: root>a; a>b
+# The rest is garbage
+Nothing leads to C, so its memory can be reclaimed, even if C refers to other objects.
+on: c
+note: c=collected
+# Generations
+Most objects die young, so the young area is collected often and cheaply. Survivors move to the old area.
+on: young old
+link: young>old survive
+# Leaks still happen
+A static list that only grows keeps everything reachable. `System.gc()` is only a hint. G1 is the usual default; ZGC targets very short pauses.
+on: root a
+```java
+import java.lang.ref.WeakReference;
+
+public class Main {
+    public static void main(String[] args) {
+        Object strong = new Object();
+        var weak = new WeakReference<>(strong);
+        System.out.println(weak.get() != null);
+        System.out.println(strong != null);
+    }
+}
+```
+? When can an object be collected?
+* When no chain from a GC root reaches it
+- When its method ends
+- Only after you set every field to null
+= Reachability decides, not reference counts.
+
+=lesson loader | Class loading | Classes are loaded when first needed.
+app app loader | your classes @0,0
+plat platform loader | JDK modules @1,0
+boot bootstrap | java.base @2,0
+load load | read bytes @0,1
+link link | verify, prepare @1,1
+init initialise | static blocks @2,1
+# Parent first
+A loader asks its parent before loading itself, so you cannot replace `java.lang.String`.
+on: app plat boot
+link: app>plat ask; plat>boot ask
+# Loading
+The bytes are read and a `Class` object is created.
+on: load
+# Linking
+The bytecode is verified and static fields get default values.
+on: load link
+link: load>link
+# Initialising
+Static initialisers run, once, on first real use.
+on: link init
+link: link>init
+# Why it is safe
+Initialisation is thread safe, which is what the holder singleton idiom relies on.
+on: init
+```java
+public class Main {
+    static class Lazy {
+        static { System.out.println("Lazy initialised"); }
+        static void hi() { System.out.println("hi"); }
+    }
+    public static void main(String[] args) {
+        System.out.println("start");
+        Lazy.hi();
+        Lazy.hi();
+        System.out.println(String.class.getClassLoader());
+    }
+}
+```
+? When does a static block run?
+* Once, when the class is initialised
+- Every time an object is created
+- When javac compiles
+= It is not tied to object creation.

@@ -1,0 +1,182 @@
+=chapter Generics and functional style
+=lesson generics | Generics | Type safety without repeating code.
+box class Box<T> | T is a placeholder @1,0
+s Box<String> | holds text @0,1
+i Box<Integer> | holds numbers @2,1
+er erasure | T becomes Object @1,2
+w wildcards | extends / super @0,0
+# One class, many types
+`T` is a type parameter chosen by the user of the class.
+on: box
+# Checked at compile time
+`Box<String>` refuses an `Integer` before the program runs.
+on: box s i
+link: box>s T=String; box>i T=Integer
+# Wildcards
+`? extends Number` is good for reading. `? super Integer` is good for writing. Remember: producer extends, consumer super.
+on: w
+# Type erasure
+At run time both boxes are the same class. That is why you cannot write `new T()`.
+on: s i er
+link: s>er; i>er
+# Limits
+Type arguments must be reference types. `List<Integer>` is not a subtype of `List<Number>`.
+on: box er
+```java
+import java.util.*;
+
+public class Main {
+    record Box<T>(T value) {}
+    static double sum(List<? extends Number> nums) {
+        double t = 0;
+        for (Number n : nums) t += n.doubleValue();
+        return t;
+    }
+    public static void main(String[] args) {
+        var s = new Box<>("hi");
+        var i = new Box<>(7);
+        System.out.println(s.value().length() + " " + (i.value() + 1));
+        System.out.println(s.getClass() == i.getClass());
+        System.out.println(sum(List.of(1, 2.5)));
+    }
+}
+```
+? What is type erasure?
+* Generic type details are removed after compilation
+- Unused objects are deleted
+- Types are converted to String
+= The compiler checks types, then erases them to their bounds.
+
+=lesson lambda | Lambdas and functional interfaces | Pass behaviour as a value.
+fi functional interface | one abstract method @1,0
+l x -> x * x | lambda @0,1
+ref String::length | method reference @2,1
+call apply(5) | invoke @1,2
+# One method interface
+`Function`, `Predicate`, `Consumer` and `Supplier` live in `java.util.function`.
+on: fi
+# A lambda implements it
+It is a short way to write that one method.
+on: l fi
+link: l>fi implements
+# Method references
+When a lambda only calls an existing method, name the method.
+on: ref fi
+link: ref>fi implements
+# Call it
+The behaviour runs when the interface method is called, not when the lambda is written.
+on: l call
+link: l>call run
+set: call=25
+# Captured variables
+A lambda may read local variables only if they are effectively final.
+on: l
+```java
+import java.util.function.*;
+
+public class Main {
+    public static void main(String[] args) {
+        Function<Integer, Integer> square = x -> x * x;
+        Predicate<String> empty = String::isEmpty;
+        int bonus = 1;
+        Supplier<Integer> later = () -> square.apply(5) + bonus;
+        System.out.println(square.andThen(x -> x + 1).apply(3));
+        System.out.println(empty.test(""));
+        System.out.println(later.get());
+    }
+}
+```
+? A functional interface has how many abstract methods?
+* Exactly one
+- Zero
+- At least two
+= It may still have default and static methods.
+
+=lesson streams | Streams | Describe what you want from a collection.
+src source | 1..6 @0,0
+f filter | even only @1,0
+m map | square @2,0
+t terminal | toList @2,1
+r result | [4, 16, 36] @1,1
+# A source
+A stream is a pipeline over data. It stores nothing and does not change the source.
+on: src
+# filter
+Keep only elements that pass a test.
+on: src f
+link: src>f
+# map
+Transform each element.
+on: f m
+link: f>m 2,4,6
+# Nothing ran yet
+Intermediate steps are lazy. The terminal operation pulls elements through, one at a time.
+on: m t
+link: m>t pull
+note: t=starts the work
+# The result
+A stream can be used once. `parallel()` helps only for large, independent CPU work, so measure first.
+on: t r
+link: t>r
+```java
+import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    public static void main(String[] args) {
+        var out = IntStream.rangeClosed(1, 6).filter(n -> n % 2 == 0).map(n -> n * n).boxed().toList();
+        System.out.println(out);
+        var groups = Stream.of("apple", "avocado", "banana")
+            .collect(Collectors.groupingBy(w -> w.charAt(0), TreeMap::new, Collectors.counting()));
+        System.out.println(groups);
+        System.out.println(IntStream.of(1, 2, 3).reduce(0, Integer::sum));
+    }
+}
+```
+? When do filter and map actually run?
+* When a terminal operation is called
+- As soon as they are written
+- When the class loads
+= Streams are lazy.
+
+=lesson optional | Optional | Say "there may be no result" in the type.
+find findUser(id) | returns Optional @0,1
+some Optional.of | has a value @1,0
+none Optional.empty | no value @1,2
+chain map / orElse | handle both @2,1
+# The problem with null
+A method returning `null` gives the caller no warning.
+on: find
+# Found
+The value is wrapped.
+on: find some
+link: find>some id=1
+# Not found
+You get an empty Optional instead of null.
+on: find none
+link: find>none id=9
+# Handle it
+`map` transforms only if present. `orElse` supplies a fallback.
+on: some none chain
+link: some>chain; none>chain
+# Use it sparingly
+Good as a return type. Avoid it for fields and parameters, and do not call `get()` without checking.
+on: find chain
+```java
+import java.util.*;
+
+public class Main {
+    static Optional<String> findUser(int id) {
+        return id == 1 ? Optional.of("asha") : Optional.empty();
+    }
+    public static void main(String[] args) {
+        System.out.println(findUser(1).map(String::toUpperCase).orElse("guest"));
+        System.out.println(findUser(9).map(String::toUpperCase).orElse("guest"));
+    }
+}
+```
+? Where is Optional most appropriate?
+* As a method return type
+- As every field type
+- As a replacement for all parameters
+= It was designed to express a missing result.

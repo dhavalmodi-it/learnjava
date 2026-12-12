@@ -1,0 +1,141 @@
+=chapter Exceptions and I/O
+=lesson except | Exceptions | Signal failure and handle it where you can do something useful.
+t Throwable | root @1,0
+err Error | JVM trouble @0,1
+ex Exception | checked @2,1
+rt RuntimeException | unchecked @2,2
+m main() | has try/catch @0,3
+f parse() | throws @2,3
+# The family tree
+Everything thrown extends `Throwable`.
+on: t err ex
+link: err>t; ex>t
+# Checked and unchecked
+Checked exceptions must be caught or declared. Unchecked ones usually mean a bug and extend `RuntimeException`.
+on: ex rt
+link: rt>ex
+# Something is thrown
+`parse()` hits bad input and throws.
+on: f
+link: m>f call
+note: f=throw
+# The stack unwinds
+Java leaves each frame until it finds a matching `catch`.
+on: f m
+link: f>m exception
+# Catch well
+Catch specific types, keep the cause when wrapping, and never leave a catch block empty. `finally` runs either way.
+on: m
+note: m=handled
+```java
+public class Main {
+    static class BadAgeException extends Exception {
+        BadAgeException(String m, Throwable cause) { super(m, cause); }
+    }
+    static int parse(String s) throws BadAgeException {
+        try { return Integer.parseInt(s); }
+        catch (NumberFormatException e) { throw new BadAgeException("Bad age: " + s, e); }
+    }
+    public static void main(String[] args) {
+        try { parse("abc"); }
+        catch (BadAgeException e) {
+            System.out.println(e.getMessage());
+            System.out.println(e.getCause().getClass().getSimpleName());
+        } finally { System.out.println("done"); }
+    }
+}
+```
+? Which one is unchecked?
+* IllegalArgumentException
+- IOException
+- InterruptedException
+= It extends RuntimeException, so the compiler does not force handling.
+
+=lesson twr | try-with-resources | Close files and connections automatically.
+code try block | your work @1,0
+a Resource A | opened first @0,1
+b Resource B | opened second @2,1
+close close() | B then A @1,2
+# Leaks are real
+Files, sockets and database connections must be closed, even when something fails.
+on: code
+# Open in the header
+Anything that implements `AutoCloseable` can be declared in `try (...)`.
+on: a b
+link: code>a open 1; code>b open 2
+# Do the work
+The block uses the resources.
+on: code a b
+# Close in reverse
+On exit, normal or not, Java closes B first and then A.
+on: b close a
+link: b>close 1st; a>close 2nd
+# Suppressed exceptions
+If the block and `close()` both fail, the block's exception wins and the other is attached as suppressed.
+on: close
+```java
+public class Main {
+    static class Res implements AutoCloseable {
+        final String n;
+        Res(String n) { this.n = n; System.out.println("open " + n); }
+        @Override public void close() { System.out.println("close " + n); }
+    }
+    public static void main(String[] args) {
+        try (var a = new Res("A"); var b = new Res("B")) {
+            System.out.println("work");
+        }
+    }
+}
+```
+? In what order are resources closed?
+* Reverse of opening
+- Same as opening
+- Random
+= Later resources may depend on earlier ones.
+
+=lesson io | Files and streams | Read and write data with java.nio.file.
+p Path | notes.txt @0,1
+f Files | helper methods @1,1
+d disk | bytes @2,1
+buf buffer | fewer disk trips @1,0
+s text | characters, UTF-8 @1,2
+# A Path names a file
+`Path.of("notes.txt")` is only a location. Nothing is opened yet.
+on: p
+# Write
+`Files.writeString` encodes characters to bytes and saves them.
+on: p f d s
+link: p>f; f>d write
+# Read
+`Files.readString` suits small files.
+on: d f s
+link: d>f read
+# Large files
+Read line by line with `Files.lines` or a `BufferedReader`, so the whole file is never in memory.
+on: d buf f
+link: d>buf chunk; buf>f
+# Bytes or characters
+`InputStream` and `OutputStream` move bytes. `Reader` and `Writer` move characters. Choose the charset on purpose.
+on: s
+```java
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.List;
+
+public class Main {
+    public static void main(String[] args) throws IOException {
+        Path p = Files.createTempFile("notes", ".txt");
+        Files.write(p, List.of("alpha", "beta", "gamma"));
+        try (var lines = Files.lines(p)) {
+            System.out.println(lines.filter(l -> l.contains("a")).count());
+        }
+        System.out.println(Files.readAllLines(p).get(1));
+        Files.delete(p);
+    }
+}
+```
+? Which is safest for a very large text file?
+* Read it line by line
+- Files.readString
+- Files.readAllBytes
+= Streaming keeps memory use flat.

@@ -1,0 +1,275 @@
+=chapter Collections
+=lesson coll | The collections map | Pick the structure that matches how you use the data.
+it Iterable | for-each @1,0
+c Collection | add, remove, size @1,1
+l List | ordered, duplicates @0,2
+s Set | no duplicates @1,2
+q Queue | waiting line @2,2
+m Map | key to value @2,1
+# The root
+`Collection` extends `Iterable`, so every collection works in for-each.
+on: it c
+link: c>it extends
+# List
+Keeps order and allows repeats. `ArrayList` is the usual choice.
+on: c l
+link: l>c
+# Set
+Rejects duplicates. `HashSet`, `LinkedHashSet` (insertion order), `TreeSet` (sorted).
+on: c s
+link: s>c
+# Queue and Deque
+For processing in order, or from both ends.
+on: c q
+link: q>c
+# Map is separate
+A map is not a `Collection`. It stores pairs with unique keys.
+on: m
+note: m=HashMap, TreeMap
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        var list = new ArrayList<>(List.of("b", "a", "b"));
+        System.out.println(list);
+        System.out.println(new LinkedHashSet<>(list));
+        System.out.println(new TreeSet<>(list));
+        var count = new TreeMap<String, Integer>();
+        for (String x : list) count.merge(x, 1, Integer::sum);
+        System.out.println(count);
+    }
+}
+```
+? Which type does NOT extend Collection?
+* Map
+- Set
+- Queue
+= Map has its own hierarchy.
+
+=lesson lists | ArrayList vs LinkedList | Same interface, very different insides.
+arr ArrayList | one array @0,0
+g grow | copy to bigger array @0,1
+n1 node A | prev, next @1,0
+n2 node B | prev, next @1,1
+n3 node C | prev, next @1,2
+# An array inside
+`ArrayList` stores elements side by side, so `get(i)` is instant.
+on: arr
+# Growing
+When the array is full it copies into one about 1.5 times larger. Appending is still cheap on average.
+on: arr g
+link: arr>g full
+# Linked nodes
+`LinkedList` stores each element in its own node with links.
+on: n1 n2 n3
+link: n1>n2 next; n2>n3 next
+# get(i) walks
+To reach index `i` it follows links one at a time.
+on: n1 n2 n3
+link: n1>n2 1; n2>n3 2
+# In practice
+Use `ArrayList`. For queue or stack behaviour, `ArrayDeque` usually beats `LinkedList`. Inserting in the middle of an ArrayList shifts elements.
+on: arr
+note: arr=default choice
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<Integer> a = new ArrayList<>(List.of(10, 20, 30));
+        a.add(1, 15);
+        System.out.println(a);
+        a.remove(Integer.valueOf(20));
+        a.remove(0);
+        System.out.println(a);
+    }
+}
+```
+? Cost of get(i) on an ArrayList?
+* Constant
+- Grows with i
+- Grows with list size squared
+= It indexes straight into the backing array.
+
+=lesson hashmap | Inside HashMap | Hash the key, jump to a bucket.
+k key "Aa" | put("Aa", 1) @0,0
+h hash | hashCode, spread @1,0
+b0 bucket 0 | empty @2,0
+b1 bucket n | entry @2,1
+col "BB" | same hash as "Aa" @0,1
+tree tree bin | long chains @1,2
+# Hash the key
+The map calls `hashCode()` and mixes the high bits into the low bits.
+on: k h
+link: k>h
+# Choose a bucket
+`hash & (capacity - 1)` gives the array index. Capacity is a power of two.
+on: h b1
+link: h>b1 index
+set: b1=Aa=1
+# Collision
+Different keys can land together. They are chained and told apart with `equals`.
+on: col h b1
+link: col>h; h>b1 same
+set: b1=Aa=1, BB=2
+# Long chains become trees
+At 8 entries in one bucket (and capacity at least 64) the chain turns into a balanced tree.
+on: b1 tree
+link: b1>tree 8+
+# Resize
+Past 75% full (the load factor) the table doubles. Keys should be immutable, or you will lose them.
+on: b0 b1
+note: b0=load 0.75
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("Aa".hashCode() + " " + "BB".hashCode());
+        var map = new HashMap<String, Integer>();
+        map.put("Aa", 1);
+        map.put("BB", 2);
+        map.put("Aa", 3);
+        System.out.println(map.size() + " " + map.get("Aa") + " " + map.get("BB"));
+        System.out.println(map.getOrDefault("zz", -1));
+    }
+}
+```
+? Two different keys have the same hash code. What happens?
+* Both are kept and compared with equals
+- The second overwrites the first
+- An exception is thrown
+= Collisions are normal and handled inside the bucket.
+
+=lesson sort | Comparable and Comparator | Teach Java how to order your objects.
+list people | unsorted @0,1
+nat compareTo | natural order @1,0
+cmp Comparator | custom order @1,2
+out sorted list | result @2,1
+# Sorting needs an order
+Java knows how to order numbers and strings, not your classes.
+on: list
+# Comparable: built in
+The class implements `compareTo`. That is its one natural order.
+on: list nat
+link: list>nat uses
+# Result
+Negative means first, zero equal, positive after.
+on: nat out
+link: nat>out
+# Comparator: from outside
+Pass as many orders as you like without touching the class.
+on: list cmp
+link: list>cmp uses
+# Chain them
+`comparing(...).thenComparing(...)` reads like a sentence. Avoid `a - b`, which can overflow.
+on: cmp out
+link: cmp>out
+```java
+import java.util.*;
+
+public class Main {
+    record P(String name, int age) {}
+    public static void main(String[] args) {
+        var people = new ArrayList<>(List.of(new P("Zara", 30), new P("Amit", 30), new P("Lee", 22)));
+        people.sort(Comparator.comparingInt(P::age).thenComparing(P::name));
+        people.forEach(p -> System.out.println(p.name() + " " + p.age()));
+    }
+}
+```
+? Which lets you define many sort orders?
+* Comparator
+- Comparable
+- Cloneable
+= Comparable gives a class a single natural order.
+
+=lesson queue | Queues, stacks and heaps | Choose what comes out first.
+in offer | add @0,1
+q ArrayDeque | FIFO queue @1,0
+s ArrayDeque | LIFO stack @1,1
+pq PriorityQueue | smallest first @1,2
+out poll / pop | remove @2,1
+# FIFO
+`offer` adds at the back and `poll` takes from the front.
+on: in q out
+link: in>q; q>out first in
+# LIFO
+`push` and `pop` work at one end. Prefer this to the old `Stack` class.
+on: in s out
+link: in>s push; s>out last in
+# Priority
+A `PriorityQueue` is a binary heap. The head is always the smallest.
+on: in pq out
+link: in>pq; pq>out smallest
+# Cost
+Heap insert and remove take logarithmic time. Iterating it does not give sorted order.
+on: pq
+# Between threads
+`BlockingQueue` makes producers and consumers wait for each other.
+on: q
+note: q=BlockingQueue
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        var q = new ArrayDeque<Integer>();
+        var s = new ArrayDeque<Integer>();
+        var pq = new PriorityQueue<Integer>();
+        for (int x : new int[]{5, 1, 3}) { q.offer(x); s.push(x); pq.offer(x); }
+        System.out.println(q.poll() + " " + s.pop() + " " + pq.poll());
+    }
+}
+```
+? PriorityQueue.poll() returns which element by default?
+* The smallest
+- The oldest
+- The newest
+= Natural ordering puts the smallest at the head.
+
+=lesson iter | Iterators and fail-fast | Changing a collection while looping over it.
+loop for-each | uses an iterator @0,1
+it Iterator | hasNext, next @1,1
+list ArrayList | modCount @2,1
+bad list.remove() | outside iterator @1,0
+ok it.remove() | safe @1,2
+# for-each is an iterator
+The compiler turns the loop into `hasNext()` and `next()`.
+on: loop it list
+link: loop>it; it>list next
+# The list counts changes
+Each structural change bumps `modCount`.
+on: list
+# Removing behind its back
+The iterator sees a different count and throws `ConcurrentModificationException`. It is a bug detector, not a guarantee.
+on: bad list it
+link: bad>list change
+# The safe ways
+Use `Iterator.remove()` or `removeIf`.
+on: ok it list
+link: ok>list remove
+# With threads
+Use `ConcurrentHashMap` or `CopyOnWriteArrayList`.
+on: list
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        var list = new ArrayList<>(List.of(1, 2, 3, 4));
+        try {
+            for (Integer x : list) if (x == 1) list.remove(x);
+        } catch (ConcurrentModificationException e) {
+            System.out.println("CME");
+        }
+        list.removeIf(x -> x % 2 == 0);
+        System.out.println(list);
+    }
+}
+```
+? Easiest safe way to delete matching elements?
+* removeIf
+- list.remove inside for-each
+- set the elements to null
+= removeIf handles iteration for you.

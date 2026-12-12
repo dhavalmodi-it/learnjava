@@ -1,0 +1,334 @@
+=chapter Object-oriented Java
+=lesson classes | Classes and objects | A class is the blueprint; objects are what you build from it.
+cls class Car | color, speed @1,0
+a car1 | red, 0 km/h @0,1
+b car2 | blue, 0 km/h @2,1
+m accelerate() | behaviour @1,2
+# The blueprint
+A class lists **fields** (state) and **methods** (behaviour). It holds no particular car.
+on: cls
+# new makes an object
+`new Car("red")` reserves memory on the heap and returns a reference to it.
+on: cls a
+link: cls>a new
+# Every object has its own state
+A second `new` gives a separate object with separate fields.
+on: a b
+link: cls>b new
+# Methods act on one object
+`car1.accelerate()` changes only car1.
+on: a m
+link: a>m call
+set: a=red, 10 km/h
+# null means no object
+A reference can point nowhere. Calling a method on it throws `NullPointerException`.
+on: b
+note: b=car2 = null ?
+```java
+public class Main {
+    static class Car {
+        String color;
+        int speed;
+        Car(String color) { this.color = color; }
+        void accelerate() { speed += 10; }
+    }
+    public static void main(String[] args) {
+        Car car1 = new Car("red");
+        Car car2 = new Car("blue");
+        car1.accelerate();
+        System.out.println(car1.color + " " + car1.speed);
+        System.out.println(car2.color + " " + car2.speed);
+    }
+}
+```
+? Two objects of one class share which of these?
+* The method code
+- Instance field values
+- The same memory address
+= Methods are stored once per class. Each object has its own instance fields.
+
+=lesson ctor | Constructors, this and static | Setting up new objects, and what belongs to the class itself.
+cls Counter class | static total = 0 @1,0
+a object a | id = 1 @0,1
+b object b | id = 2 @2,1
+# A constructor initialises
+It has the class name and no return type. It runs as part of `new`.
+on: a
+# this means "this object"
+`this.id = id` tells the field apart from the parameter with the same name. `this(...)` calls another constructor.
+on: a
+note: a=this.id
+# static belongs to the class
+There is one `total`, however many objects exist.
+on: cls
+# Each construction updates it
+The constructor increments the shared counter and copies it into the object's own `id`.
+on: cls a
+link: a>cls total++
+set: cls=static total = 1
+# The second object sees it
+`b` gets id 2. Call static members on the class name: `Counter.total`. A static method has no `this`.
+on: cls b
+link: b>cls total++
+set: cls=static total = 2
+```java
+public class Main {
+    static class Counter {
+        static int total;
+        final int id;
+        final String name;
+        Counter() { this("anon"); }
+        Counter(String name) { this.name = name; this.id = ++total; }
+    }
+    public static void main(String[] args) {
+        var a = new Counter("a");
+        var b = new Counter();
+        System.out.println(a.id + " " + b.id + " " + b.name);
+        System.out.println(Counter.total);
+    }
+}
+```
+? Why can't a static method use this?
+* It is not called on any object
+- this is reserved for constructors
+- static methods are private
+= Static methods belong to the class, so there is no current instance.
+
+=lesson encap | Encapsulation | Hide the data, expose safe operations.
+user caller | other code @0,1
+api deposit() | public @1,1
+bal balance | private @2,1
+rule validation | amount > 0 @1,0
+# Private state
+Make fields `private` so no outside code can put the object into a bad state.
+on: bal
+# A public door
+Callers use methods. The class decides what is allowed.
+on: user api
+link: user>api deposit(50)
+# Check the rules
+The method validates input before touching the field.
+on: api rule
+link: api>rule check
+# Then update
+Only valid changes reach the data.
+on: api bal
+link: api>bal +50
+set: bal=50
+# Access levels
+`private`: this class. No keyword: this package. `protected`: package and subclasses. `public`: everywhere.
+on: user bal
+note: bal=no direct access
+```java
+public class Main {
+    static class Account {
+        private int balance;
+        public void deposit(int amount) {
+            if (amount <= 0) throw new IllegalArgumentException("Amount must be positive");
+            balance += amount;
+        }
+        public int getBalance() { return balance; }
+    }
+    public static void main(String[] args) {
+        var acc = new Account();
+        acc.deposit(50);
+        try { acc.deposit(-5); }
+        catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }
+        System.out.println(acc.getBalance());
+    }
+}
+```
+? Which is the best reason to use private fields?
+* The class can enforce its own rules
+- It makes code run faster
+- It saves memory
+= Encapsulation keeps invariants in one place and lets you change internals later.
+
+=lesson inherit | Inheritance | A subclass reuses and extends a parent class.
+obj Object | root of all classes @1,0
+animal Animal | name, eat() @1,1
+dog Dog | bark() @0,2
+cat Cat | purr() @2,2
+# Everything is an Object
+Every class extends `java.lang.Object`, directly or indirectly.
+on: obj
+# A parent class
+`Animal` holds what all animals share.
+on: obj animal
+link: animal>obj extends
+# Subclasses add
+`Dog extends Animal` gets `name` and `eat()` for free and adds `bark()`. A class can extend only one class.
+on: animal dog cat
+link: dog>animal is a; cat>animal is a
+# Construction goes top down
+`super(name)` runs the parent constructor first, so the parent part is ready before the child part.
+on: dog animal
+link: dog>animal super()
+# Prefer composition when unsure
+Use inheritance only for a true "is a". For "has a" (a car has an engine), keep a field instead.
+on: animal dog
+note: dog=Dog is an Animal
+```java
+public class Main {
+    static class Animal {
+        final String name;
+        Animal(String name) { this.name = name; }
+        void eat() { System.out.println(name + " eats"); }
+    }
+    static class Dog extends Animal {
+        Dog(String name) { super(name); }
+        void bark() { System.out.println(name + " barks"); }
+    }
+    public static void main(String[] args) {
+        Dog d = new Dog("Bruno");
+        d.eat();
+        d.bark();
+        System.out.println(d instanceof Animal);
+    }
+}
+```
+? How many classes can a Java class extend?
+* One
+- Two
+- Any number
+= Java has single class inheritance, but a class may implement many interfaces.
+
+=lesson poly | Polymorphism | One call, different behaviour, chosen at run time.
+call shape.area() | caller sees Shape @1,0
+jvm dynamic dispatch | checks real type @1,1
+c Circle | 3.14 * r * r @0,2
+s Square | side * side @2,2
+# One static type
+The variable is declared as `Shape`. The compiler only checks that `Shape` has `area()`.
+on: call
+# Look at the real object
+At run time the JVM looks at what the object actually is.
+on: call jvm
+link: call>jvm invoke
+# It is a Circle
+So the Circle version runs.
+on: jvm c
+link: jvm>c run
+# Next time a Square
+Same line of code, different method. New shapes need no change to the caller.
+on: jvm s
+link: jvm>s run
+# What is not dynamic
+Overloads are picked at compile time. `static` methods and fields are not overridden, only hidden. Use `@Override` so typos fail to compile.
+on: call c s
+```java
+public class Main {
+    static abstract class Shape { abstract double area(); }
+    static class Circle extends Shape {
+        @Override double area() { return 3.14; }
+    }
+    static class Square extends Shape {
+        @Override double area() { return 4.0; }
+    }
+    public static void main(String[] args) {
+        Shape[] shapes = { new Circle(), new Square() };
+        for (Shape s : shapes)
+            System.out.println(s.getClass().getSimpleName() + " " + s.area());
+    }
+}
+```
+? Which decides the overridden method that runs?
+* The object's actual class
+- The variable's declared type
+- The order of imports
+= Overriding is resolved at run time; overloading at compile time.
+
+=lesson iface | Interfaces and abstract classes | Contracts, and partial implementations.
+i interface Payment | pay() @1,0
+ab abstract BasePay | shared log() @1,1
+card CardPay | pay() @0,2
+upi UpiPay | pay() @2,2
+app Checkout | knows only Payment @0,0
+# A contract
+An interface says what a type can do. It has no instance fields.
+on: i
+# Depend on the contract
+`Checkout` accepts any `Payment`. It does not know or care which.
+on: app i
+link: app>i uses
+# Share code in an abstract class
+It can have fields, constructors and finished methods, but cannot be instantiated.
+on: i ab
+link: ab>i implements
+# Concrete classes fill the gaps
+Each one writes its own `pay()`.
+on: ab card upi
+link: card>ab extends; upi>ab extends
+# Which to pick
+Use an interface by default: a class can implement many. Use an abstract class when subclasses share state. Interfaces may have `default` and `static` methods.
+on: i ab
+```java
+public class Main {
+    interface Payment {
+        String pay(int amount);
+        default String currency() { return "INR"; }
+    }
+    static class CardPay implements Payment {
+        public String pay(int a) { return "Card " + a + " " + currency(); }
+    }
+    static class UpiPay implements Payment {
+        public String pay(int a) { return "UPI " + a + " " + currency(); }
+    }
+    static void checkout(Payment p) { System.out.println(p.pay(100)); }
+    public static void main(String[] args) {
+        checkout(new CardPay());
+        checkout(new UpiPay());
+    }
+}
+```
+? What can an abstract class have that an interface cannot?
+* Instance fields
+- Methods with a body
+- Static methods
+= Interfaces may have default and static method bodies, but only constant fields.
+
+=lesson equals | equals and hashCode | When are two objects the same?
+p1 p1 | Point(1,2) @0,0
+p2 p2 | Point(1,2) @2,0
+ref == | same object? @1,1
+eq equals() | same content? @1,2
+h hashCode() | bucket number @2,2
+# Two separate objects
+Both hold the same numbers but live at different addresses.
+on: p1 p2
+# == compares references
+It asks whether both arrows point to one object. Here the answer is false.
+on: p1 p2 ref
+link: p1>ref; p2>ref
+set: ref=false
+# equals compares meaning
+By default `equals` behaves like `==`. Override it to compare fields.
+on: eq
+set: eq=true
+# The hashCode rule
+Objects that are equal **must** return the same hash code. Hash-based collections look in the bucket first.
+on: eq h
+link: eq>h must match
+# Let Java write it
+A `record` generates `equals`, `hashCode` and `toString` from its components.
+on: p1 p2 eq
+```java
+import java.util.*;
+
+public class Main {
+    record Point(int x, int y) {}
+    public static void main(String[] args) {
+        var p1 = new Point(1, 2);
+        var p2 = new Point(1, 2);
+        System.out.println(p1 == p2);
+        System.out.println(p1.equals(p2));
+        System.out.println(new HashSet<>(List.of(p1)).contains(p2));
+        System.out.println(p1);
+    }
+}
+```
+? You override equals but not hashCode. What breaks?
+* Lookups in HashMap and HashSet
+- The == operator
+- Compilation
+= Equal objects may land in different buckets and never be compared.

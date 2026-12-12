@@ -1,0 +1,182 @@
+=chapter Core language
+=lesson strings | Strings and the string pool | Immutable text, shared where possible.
+a a = "java" | literal @0,0
+b b = "java" | literal @0,1
+c c = new String | forced new object @0,2
+pool "java" | string pool @2,0
+heap "java" | separate object @2,2
+# Literals are pooled
+The JVM keeps one copy of each string literal.
+on: a pool
+link: a>pool
+# Same literal, same object
+So `a == b` is true here.
+on: a b pool
+link: a>pool; b>pool
+# new skips the pool
+`new String("java")` creates a different object. `a == c` is false, `a.equals(c)` is true. Always compare text with `equals`.
+on: c heap
+link: c>heap
+# Strings never change
+`toUpperCase()` returns a new string. That is why sharing is safe.
+on: pool
+note: pool=immutable
+# Building in a loop
+Each `+=` in a loop creates another object. Use `StringBuilder`, which changes one buffer.
+on: a b c
+```java
+public class Main {
+    public static void main(String[] args) {
+        String a = "java", b = "java", c = new String("java");
+        System.out.println((a == b) + " " + (a == c) + " " + a.equals(c));
+        a.toUpperCase();
+        System.out.println(a);
+        var sb = new StringBuilder();
+        for (int i = 0; i < 3; i++) sb.append(i).append(',');
+        System.out.println(sb);
+    }
+}
+```
+? How should you compare the contents of two strings?
+* equals()
+- ==
+- compare hashCode() only
+= == compares references. Different strings can also share a hash code.
+
+=lesson wrap | Wrappers and autoboxing | Primitives dressed as objects.
+p int 5 | primitive @0,0
+w Integer | object @2,0
+list List<Integer> | objects only @2,1
+cache cache | -128 to 127 @0,1
+n Integer null | unboxing fails @1,2
+# Why wrappers exist
+Collections and generics work only with objects, so each primitive has a class: `Integer`, `Double`, `Boolean` and so on.
+on: p w
+# Autoboxing
+Java converts for you with `Integer.valueOf`.
+on: p w list
+link: p>w box; w>list add
+# Unboxing
+Arithmetic on a wrapper turns it back into a primitive.
+on: w p
+link: w>p unbox
+# The cache trap
+Small values are reused, so `==` can look right in tests and fail with larger numbers. Use `equals`.
+on: cache
+note: cache=== is unreliable
+# The null trap
+Unboxing `null` throws `NullPointerException`.
+on: n
+```java
+public class Main {
+    public static void main(String[] args) {
+        Integer a = 127, b = 127, c = 1000, d = 1000;
+        System.out.println(a == b);
+        System.out.println(c == d);
+        System.out.println(c.equals(d));
+        Integer n = null;
+        try { int x = n; }
+        catch (NullPointerException e) { System.out.println("NPE on unboxing"); }
+    }
+}
+```
+? Why can Integer a == b be false for 1000?
+* They are two different objects
+- 1000 does not fit in Integer
+- == rounds the values
+= Only a small range is guaranteed to be cached.
+
+=lesson immut | final and immutability | Values that cannot change are easy to trust.
+ref final list | reference @0,1
+obj ArrayList | mutable object @1,1
+copy List.copyOf | unmodifiable @2,1
+v final int | 10 @0,0
+# final variable
+It can be assigned once.
+on: v
+# final reference
+The arrow cannot move, but the object it points to can still change.
+on: ref obj
+link: ref>obj fixed
+set: obj=["a","b"]
+# An unmodifiable copy
+`List.copyOf` takes a snapshot that rejects changes.
+on: obj copy
+link: obj>copy copy
+# Making a class immutable
+Mark it `final` or use a record, keep fields final, give no setters and copy mutable inputs.
+on: copy
+# final elsewhere
+A `final` method cannot be overridden and a `final` class cannot be extended.
+on: v ref
+```java
+import java.util.*;
+
+public class Main {
+    record Team(List<String> members) {
+        Team { members = List.copyOf(members); }
+    }
+    public static void main(String[] args) {
+        final var list = new ArrayList<String>(List.of("a"));
+        var team = new Team(list);
+        list.add("b");
+        System.out.println(list + " " + team.members());
+        try { team.members().add("x"); }
+        catch (UnsupportedOperationException e) { System.out.println("read only"); }
+    }
+}
+```
+? final List<String> x = new ArrayList<>(); Is x.add("a") allowed?
+* Yes
+- No, x is final
+- Only inside a constructor
+= final stops reassignment of x, not mutation of the list.
+
+=lesson modern | Records, enums and sealed types | Model data precisely, then switch over it.
+s sealed Shape | permits two types @1,0
+c record Circle | r @0,1
+r record Rect | w, h @2,1
+sw switch | pattern matching @1,2
+e enum Size | S, M, L @0,0
+# enum: a fixed set
+An enum has a known list of instances. It can have fields and methods.
+on: e
+# record: data in one line
+Components become final fields with accessors.
+on: c r
+# sealed: a closed family
+A sealed interface names every type allowed to implement it.
+on: s c r
+link: c>s is a; r>s is a
+# switch over types
+Each case tests the type and can unpack the record.
+on: sw c r
+link: c>sw case; r>sw case
+# The compiler checks completeness
+No `default` is needed. Add a third shape and every switch that misses it stops compiling.
+on: s sw
+note: sw=exhaustive
+```java
+public class Main {
+    enum Size { S, M, L }
+    sealed interface Shape {}
+    record Circle(double r) implements Shape {}
+    record Rect(double w, double h) implements Shape {}
+    static String describe(Shape s) {
+        return switch (s) {
+            case Circle(double r) -> "circle r=" + r;
+            case Rect(double w, double h) -> "rect " + w * h;
+        };
+    }
+    public static void main(String[] args) {
+        System.out.println(Size.M.ordinal() + " " + Size.valueOf("L"));
+        System.out.println(describe(new Circle(2)));
+        System.out.println(describe(new Rect(2, 3)));
+    }
+}
+```
+? Why use sealed with switch?
+* The compiler can verify every case is handled
+- It runs on more platforms
+- It allows multiple inheritance of classes
+= A closed hierarchy makes exhaustiveness checkable.

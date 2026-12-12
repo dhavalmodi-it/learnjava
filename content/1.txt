@@ -1,0 +1,275 @@
+=chapter Foundations
+=lesson run | How Java runs | From a .java file to instructions your CPU executes.
+src Main.java | your source code @0,0
+javac javac | compiler @1,0
+class Main.class | bytecode @2,0
+jvm JVM | runs bytecode @2,1
+os OS + CPU | native instructions @1,1
+# You write source
+A Java program starts as plain text in a `.java` file. A public class must have the same name as its file.
+on: src
+# javac compiles it
+The compiler checks syntax and types. Mistakes such as putting a String into an int stop here, before the program ever runs.
+on: src javac
+link: src>javac read
+# Out comes bytecode
+The result is a `.class` file. Bytecode is not tied to Windows, Linux or macOS.
+on: javac class
+link: javac>class emit
+# The JVM loads it
+The Java Virtual Machine loads the class, verifies it and starts at `main`. Each platform has its own JVM, so the same class file runs everywhere.
+on: class jvm
+link: class>jvm load
+# Interpret, then optimise
+The JVM interprets at first. Code that runs often is compiled to native instructions by the JIT compiler. The **JDK** is the tools plus the runtime; a runtime alone (JRE) only runs programs.
+on: jvm os
+link: jvm>os native
+note: jvm=JIT speeds hot code
+```java
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, Java!");
+        System.out.println("Args: " + args.length);
+    }
+}
+```
+? What does javac produce?
+* Platform-independent bytecode
+- A Windows .exe
+- Native machine code for your CPU
+= javac emits .class bytecode. The JVM turns it into native instructions at run time.
+
+=lesson types | Variables and primitive types | Eight primitives hold values; everything else is a reference.
+a int age | 25 @0,0
+b double price | 9.99 @0,1
+c boolean ok | true @0,2
+r String name | reference @1,1
+h "Asha" | object on the heap @2,1
+# A variable is a named box
+Java is statically typed. You declare the type once and it never changes.
+on: a
+# Primitives hold the value
+`byte`, `short`, `int`, `long`, `float`, `double`, `char` and `boolean`. The box contains the value itself.
+on: a b c
+# References hold an address
+A `String` variable does not contain the text. It points to an object elsewhere in memory.
+on: r h
+link: r>h points to
+# Copying copies the box
+`int copy = age;` copies the number, so changing `copy` leaves `age` alone. Copying a reference copies the arrow, so both see the same object.
+on: a r h
+link: r>h shared
+set: a=25 (unchanged)
+# Defaults and limits
+Fields start as `0`, `false` or `null`. Local variables have no default. An `int` wraps around past about 2.1 billion without any error.
+on: a
+note: a=max 2147483647
+```java
+public class Main {
+    public static void main(String[] args) {
+        int age = 25;
+        int copy = age;
+        copy++;
+        System.out.println(age + " " + copy);
+        System.out.println(Integer.MAX_VALUE + 1);
+        var city = "Pune"; // type inferred: String
+        System.out.println(city);
+    }
+}
+```
+? What is Integer.MAX_VALUE + 1 ?
+* A large negative number
+- A compile error
+- An ArithmeticException
+= int arithmetic overflows silently and wraps to Integer.MIN_VALUE. Use long or Math.addExact when that matters.
+
+=lesson cast | Operators and casting | How values combine and convert between types.
+i int | 7 @0,0
+d double | 7.0 @1,0
+n int again | 3 @1,1
+x double | 3.9 @0,1
+q 7 / 2 | 3 @0,2
+m 7 % 2 | 1 @1,2
+# Widening is automatic
+Moving an `int` into a `double` is safe, so Java does it for you.
+on: i d
+link: i>d widen
+# Narrowing needs a cast
+Going from `double` to `int` can lose data. You must write `(int)`, and it cuts off the fraction without rounding.
+on: x n
+link: x>n (int)
+# Integer division
+When both sides are integers, the result is an integer. `7 / 2.0` gives `3.5`.
+on: q
+# Remainder
+`%` gives what is left over. It is how you test for even numbers or wrap an index.
+on: m
+# Short-circuit logic
+`&&` and `||` stop as soon as the answer is known. `s != null && s.length() > 0` is safe because the right side is skipped when `s` is null.
+on: q m
+```java
+public class Main {
+    public static void main(String[] args) {
+        double d = 7;
+        int n = (int) 3.9;
+        System.out.println(d + " " + n);
+        System.out.println(7 / 2 + " " + 7 / 2.0 + " " + 7 % 2);
+        String s = null;
+        System.out.println(s != null && s.length() > 0);
+    }
+}
+```
+? What does (int) 3.9 give?
+* 3
+- 4
+- 3.9
+= A cast truncates toward zero. Use Math.round if you want rounding.
+
+=lesson flow | Control flow | if, switch and loops decide what runs next.
+start start | i = 1 @1,0
+cond i <= 3 ? | condition @1,1
+body body | print i @2,1
+inc i++ | update @2,0
+end after loop | done @1,2
+# Initialise
+A `for` loop has three parts: initialise, condition, update. The first runs once.
+on: start
+# Check the condition
+The condition is tested before every round.
+on: start cond
+link: start>cond
+# Run the body
+If it is true, the body runs.
+on: cond body
+link: cond>body true
+set: body=prints 1
+# Update and repeat
+The counter changes and control goes back to the condition. Forget this and the loop never ends.
+on: body inc cond
+link: body>inc; inc>cond again
+set: start=i = 2
+# Exit
+Once the condition is false, execution continues after the loop. `break` leaves early and `continue` skips to the next round.
+on: cond end
+link: cond>end false
+set: start=i = 4
+```java
+public class Main {
+    public static void main(String[] args) {
+        for (int i = 1; i <= 3; i++) System.out.println("i = " + i);
+        int day = 6;
+        String kind = switch (day) {
+            case 6, 7 -> "weekend";
+            default -> "weekday";
+        };
+        System.out.println(kind);
+        int n = 0;
+        while (n < 10) n += 4;
+        System.out.println(n);
+    }
+}
+```
+? Which loop always runs its body at least once?
+* do-while
+- while
+- for
+= do { } while (cond); checks the condition after the body.
+
+=lesson methods | Methods and pass-by-value | Java always passes a copy, even of a reference.
+main main() frame | x = 5, list @0,0
+meth change() frame | n, items @2,0
+val value 5 | copied @1,1
+obj ArrayList | [] on the heap @1,2
+# Each call gets a frame
+Calling a method pushes a new frame onto the stack with its own parameters and locals.
+on: main meth
+link: main>meth call
+# Primitives are copied
+The method receives a copy of `5`. Changing it does nothing to the caller.
+on: meth val
+link: main>val copy; val>meth
+set: meth=n = 99; main=x = 5, list
+# References are copied too
+The method gets a copy of the arrow. Both arrows point at the same list, so `add` is visible to the caller.
+on: main meth obj
+link: main>obj list; meth>obj items
+set: obj=["added"]
+# Reassigning stays local
+Setting `items = new ArrayList<>()` only moves the method's arrow. The caller's list is untouched.
+on: main meth obj
+link: main>obj list
+note: meth=local arrow only
+# Overloading
+Several methods can share a name if their parameter lists differ. The compiler picks one from the argument types.
+on: meth
+```java
+import java.util.*;
+
+public class Main {
+    static void change(int n, List<String> items) {
+        n = 99;
+        items.add("added");
+        items = new ArrayList<>();
+        items.add("lost");
+    }
+    public static void main(String[] args) {
+        int x = 5;
+        var list = new ArrayList<String>();
+        change(x, list);
+        System.out.println(x + " " + list);
+    }
+}
+```
+? A method does param = new Object(). What happens to the caller's variable?
+* Nothing
+- It points to the new object
+- It becomes null
+= The parameter is a copy of the reference. Reassigning it cannot affect the caller.
+
+=lesson arrays | Arrays | A fixed-size, indexed row of elements.
+ref int[] scores | reference @1,0
+a [0] | 90 @0,1
+b [1] | 85 @1,1
+c [2] | 70 @2,1
+err [3] | does not exist @2,2
+# One object, many slots
+`new int[3]` creates an array object on the heap. Its length is fixed for life.
+on: ref
+link: ref>b points to
+set: a=0; b=0; c=0
+# Fill by index
+Indexes start at `0`, so three slots are 0, 1 and 2.
+on: a b c
+set: a=90; b=85; c=70
+# Read in constant time
+The JVM computes where slot `i` is, so reading `scores[1]` costs the same however long the array is.
+on: b
+link: ref>b scores[1]
+# Out of bounds
+Asking for index 3 throws `ArrayIndexOutOfBoundsException`. Java checks every access.
+on: err
+note: err=exception
+# Helpers
+`java.util.Arrays` sorts, searches, fills and prints arrays. If you need to grow, use `ArrayList`.
+on: ref a b c
+```java
+import java.util.Arrays;
+
+public class Main {
+    public static void main(String[] args) {
+        int[] scores = {90, 85, 70};
+        Arrays.sort(scores);
+        System.out.println(Arrays.toString(scores));
+        try {
+            System.out.println(scores[3]);
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("Out of bounds");
+        }
+    }
+}
+```
+? What is the last valid index of new int[10] ?
+* 9
+- 10
+- 11
+= Indexes run from 0 to length - 1.

@@ -1,0 +1,325 @@
+=chapter Concurrency
+=lesson threads | Threads | Several paths of execution sharing one memory.
+main main thread | running @0,1
+t new Thread | NEW @1,1
+run RUNNABLE | may be on a CPU @2,1
+wait BLOCKED / WAITING | paused @2,0
+end TERMINATED | finished @2,2
+# Created
+Give a thread a `Runnable`. Nothing runs yet.
+on: main t
+link: main>t new
+# start()
+`start()` asks the JVM to run it alongside main. Calling `run()` directly would just be a normal method call.
+on: t run
+link: t>run start()
+# Waiting
+It may wait for a lock, for data or for time.
+on: run wait
+link: run>wait sleep
+# Finished
+When `run` returns, the thread is done and cannot be restarted.
+on: run end
+link: run>end return
+# join()
+`main` can wait for another thread to finish. Without it, the order of output is not predictable.
+on: main end
+note: main=join()
+```java
+public class Main {
+    public static void main(String[] args) throws InterruptedException {
+        Thread t = new Thread(() -> System.out.println("in worker"));
+        System.out.println(t.getState());
+        t.start();
+        t.join();
+        System.out.println(t.getState());
+    }
+}
+```
+? Which method actually starts a new thread?
+* start()
+- run()
+- join()
+= run() executes on the current thread.
+
+=lesson race | Race conditions and synchronized | Two threads, one counter, lost updates.
+a Thread A | count++ @0,0
+v count | 0 @1,1
+b Thread B | count++ @2,0
+lock monitor lock | one at a time @1,2
+# ++ is three steps
+Read, add one, write back.
+on: a v
+link: v>a read 0
+# Both read the same
+B reads before A has written.
+on: b v
+link: v>b read 0
+# An update is lost
+Both write 1, though two increments happened.
+on: a b v
+link: a>v write 1; b>v write 1
+set: v=1 (wanted 2)
+# Lock it
+`synchronized` lets one thread at a time run the block. The other waits.
+on: a lock b
+link: a>lock holds; b>lock waits
+# Or use an atomic
+`AtomicInteger.incrementAndGet()` does it in one indivisible step.
+on: v
+set: v=2
+```java
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class Main {
+    static int safe = 0;
+    static synchronized void inc() { safe++; }
+    public static void main(String[] args) throws InterruptedException {
+        var atomic = new AtomicInteger();
+        Runnable job = () -> {
+            for (int i = 0; i < 10_000; i++) { inc(); atomic.incrementAndGet(); }
+        };
+        Thread a = new Thread(job), b = new Thread(job);
+        a.start(); b.start(); a.join(); b.join();
+        System.out.println(safe + " " + atomic.get());
+    }
+}
+```
+? Is count++ atomic?
+* No
+- Yes
+- Only for int fields
+= It is a read, an add and a write.
+
+=lesson volatile | volatile and visibility | Making one thread's write visible to another.
+w writer thread | running = false @0,0
+mem main memory | running @1,1
+r reader thread | while (running) @2,0
+hb happens-before | ordering rule @1,2
+# A shared flag
+The reader loops while the flag is true.
+on: r mem
+link: mem>r read
+# The stale value problem
+Without synchronisation the reader may never notice the change, because the compiler and CPU may keep using an old value.
+on: r
+note: r=may loop forever
+# volatile
+A volatile write is visible to later volatile reads of that field.
+on: w mem r
+link: w>mem write; mem>r sees it
+# happens-before
+The Java Memory Model defines this ordering. Locks, `start()` and `join()` create it too.
+on: w r hb
+link: w>hb; hb>r
+# Not atomic
+`volatile` fixes visibility only. `count++` on a volatile still races.
+on: mem
+```java
+public class Main {
+    static volatile boolean running = true;
+    public static void main(String[] args) throws InterruptedException {
+        Thread r = new Thread(() -> {
+            while (running) Thread.onSpinWait();
+            System.out.println("stopped");
+        });
+        r.start();
+        Thread.sleep(50);
+        running = false;
+        r.join();
+    }
+}
+```
+? volatile guarantees which of these?
+* Visibility of writes
+- Atomic increments
+- Mutual exclusion
+= For compound actions use locks or atomics.
+
+=lesson deadlock | Deadlock and locks | Threads waiting on each other forever.
+a Thread A | holds lock 1 @0,0
+l1 lock 1 | account 1 @0,2
+b Thread B | holds lock 2 @2,0
+l2 lock 2 | account 2 @2,2
+fix fix | same lock order @1,1
+# A takes lock 1
+on: a l1
+link: a>l1 holds
+# B takes lock 2
+on: b l2
+link: b>l2 holds
+# Each wants the other
+Neither can continue or give up what it holds.
+on: a b l1 l2
+link: a>l2 wants; b>l1 wants
+note: fix=stuck
+# Break the cycle
+Make every thread take locks in the same order.
+on: fix a b
+link: a>l1 1st; b>l1 1st
+# Or time out
+`ReentrantLock.tryLock` can give up and retry. Always `unlock()` in `finally`.
+on: fix
+```java
+import java.util.concurrent.locks.ReentrantLock;
+
+public class Main {
+    static final ReentrantLock first = new ReentrantLock(), second = new ReentrantLock();
+    static void transfer(String who) {
+        first.lock();
+        try {
+            second.lock();
+            try { System.out.println(who + " done"); }
+            finally { second.unlock(); }
+        } finally { first.unlock(); }
+    }
+    public static void main(String[] args) throws InterruptedException {
+        Thread a = new Thread(() -> transfer("A"));
+        a.start(); a.join();
+        transfer("B");
+    }
+}
+```
+? A simple way to prevent deadlock between two locks?
+* Always acquire them in the same order
+- Add more threads
+- Use volatile
+= A consistent order makes a circular wait impossible.
+
+=lesson exec | Executors and thread pools | Submit tasks; let a pool run them.
+s your code | submit tasks @0,1
+q task queue | waiting @1,1
+w1 worker 1 | busy @2,0
+w2 worker 2 | busy @2,2
+f Future | result later @0,0
+# Don't create a thread per task
+Platform threads are costly. A pool reuses a few.
+on: w1 w2
+# Submit
+Tasks go into a queue.
+on: s q
+link: s>q submit
+# Workers take them
+Each idle worker picks the next task.
+on: q w1 w2
+link: q>w1 task 1; q>w2 task 2
+# Get a Future
+`submit` returns at once. `get()` blocks until the answer is ready.
+on: s f
+link: s>f get()
+# Shut down
+Call `shutdown()` or use try-with-resources on the executor.
+on: s q
+note: q=close()
+```java
+import java.util.concurrent.*;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<Integer> a = pool.submit(() -> 6 * 7);
+            Future<Integer> b = pool.submit(() -> 10 + 5);
+            System.out.println(a.get() + b.get());
+        }
+    }
+}
+```
+? What does Future.get() do?
+* Waits for the task's result
+- Starts a new pool
+- Cancels the task
+= It blocks until completion or failure.
+
+=lesson cf | CompletableFuture | Chain async work without blocking between steps.
+a fetch price | async @0,0
+b fetch tax | async @0,2
+c thenCombine | join both @1,1
+d thenApply | format @2,1
+e exceptionally | fallback @2,2
+# Start two tasks
+`supplyAsync` runs each on a pool.
+on: a b
+# Combine
+When both are done, merge the results.
+on: a b c
+link: a>c 100; b>c 18
+# Transform
+`thenApply` maps the value.
+on: c d
+link: c>d 118
+# Handle failure
+`exceptionally` provides a replacement if any earlier stage failed.
+on: d e
+link: d>e on error
+# Block only at the edge
+Call `join()` at the very end, if at all.
+on: d
+```java
+import java.util.concurrent.CompletableFuture;
+
+public class Main {
+    public static void main(String[] args) {
+        var price = CompletableFuture.supplyAsync(() -> 100);
+        var tax = CompletableFuture.supplyAsync(() -> 18);
+        String out = price.thenCombine(tax, Integer::sum)
+            .thenApply(t -> "Total " + t)
+            .exceptionally(ex -> "failed")
+            .join();
+        System.out.println(out);
+    }
+}
+```
+? Which combines two independent futures?
+* thenCombine
+- thenApply
+- exceptionally
+= thenCompose chains dependent ones; thenCombine merges independent ones.
+
+=lesson virtual | Virtual threads | Cheap threads for code that mostly waits (Java 21+).
+v1 virtual thread 1 | waiting on I/O @0,0
+v2 virtual thread 2 | ready @0,1
+v3 ... thousands | ready @0,2
+c carrier thread | platform thread @1,1
+cpu CPU core | executes @2,1
+# Lightweight
+Virtual threads are managed by the JVM, so you can have a very large number.
+on: v1 v2 v3
+# Mounted on a carrier
+A virtual thread runs on top of a platform thread.
+on: v1 c cpu
+link: v1>c mount; c>cpu
+# Blocking unmounts it
+When it waits for I/O, the carrier is freed.
+on: v1 c
+note: v1=parked
+# Another takes over
+The same carrier runs other work meanwhile.
+on: v2 c cpu
+link: v2>c mount; c>cpu
+# When to use
+One virtual thread per task for I/O-heavy servers. No pooling. They do not make CPU-heavy code faster.
+on: v1 v2 v3
+```java
+import java.util.concurrent.*;
+import java.util.stream.IntStream;
+
+public class Main {
+    public static void main(String[] args) {
+        try (var ex = Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = IntStream.range(0, 1000).mapToObj(i -> ex.submit(() -> {
+                Thread.sleep(10);
+                return 1;
+            })).toList();
+            int sum = tasks.stream().mapToInt(f -> {
+                try { return f.get(); } catch (Exception e) { return 0; }
+            }).sum();
+            System.out.println(sum);
+        }
+    }
+}
+```
+? Virtual threads help most with what?
+* Many tasks that block on I/O
+- Tight CPU loops
+- Reducing heap objects
+= They improve throughput of waiting work, not raw speed.
